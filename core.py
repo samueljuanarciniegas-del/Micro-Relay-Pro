@@ -45,7 +45,7 @@ class JitterBuffer:
             out = bytes(self.data[:n])
             del self.data[:n]
             self.filling = len(out) < n
-            return out.ljust(n, b"\\0")
+            return out.ljust(n, b"\0")
 
 class Node:
     def __init__(self, code, port):
