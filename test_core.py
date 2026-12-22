@@ -29,5 +29,14 @@ def test_wrong_code():
     assert not s.connected and not r.connected
     s.close(); r.close()
 
+def test_close_before_start():
+    # Closing after an audio-device startup failure must not mask that error.
+    node = core.Receiver(core.new_code(), "RX", port=50997)
+    node.close()
+
+
 if __name__ == "__main__":
-    test_link_and_reconnect(); test_wrong_code(); print("OK")
+    test_close_before_start()
+    test_link_and_reconnect()
+    test_wrong_code()
+    print("OK")
