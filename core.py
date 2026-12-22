@@ -59,8 +59,14 @@ class Node:
         self.thread.start()
     def close(self):
         self.running = False
-        self.thread.join(1)
-        self.sock.close()
+        # A stream may fail before start() is reached; joining an unstarted
+        # thread raises RuntimeError and hides the original audio error.
+        if self.thread.ident is not None:
+            self.thread.join(1)
+        try:
+            self.sock.close()
+        except OSError:
+            pass
     def _send(self, data, addr):
         try:
             self.sock.sendto(data, addr)
@@ -120,6 +126,10 @@ class Receiver(Node):
             return
         self.last = time.time()
         if kind == AUDIO:
+            # Ignore malformed or empty audio frames instead of killing the
+            # UDP worker with struct.error.
+            if len(d) <= 4 or (len(d) - 4) % 2:
+                return
             seq = struct.unpack("!I", d[:4])[0]
             if seq <= self.seq:
                 return
@@ -127,6 +137,8 @@ class Receiver(Node):
             self.seq, self.received = seq, self.received + 1
             self.buffer.push(d[4:])
         elif kind == PING:
+            if len(d) != 8:
+                return
             self._send(seal(self.session[1], PONG, d), addr)
 
 class Sender(Node):
@@ -158,7 +170,7 @@ class Sender(Node):
                 self.seq, self.last, self.next = 0, time.time(), 0
         elif p[:1] == PONG and self.session:
             d = unseal(self.session, p)
-            if d:
+            if d is not None and len(d) == 8:
                 self.last = time.time()
                 self.rtt = (self.last - struct.unpack("!d", d)[0]) * 1000
     def send_audio(self, pcm):
